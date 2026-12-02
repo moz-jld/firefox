@@ -1131,6 +1131,10 @@ SandboxBrokerPolicyFactory::GetGPUPolicy(int aPid) {
     policy->AddAncestors(cachePath.get());
   }
 
+  policy->AddPath(rdonly, "/proc/meminfo"); // Mesa
+  policy->AddPath(rdonly, nsPrintfCString("/proc/%d/exe", aPid).get()); // ???
+  policy->AddPath(rdwr, "/dev/udmabuf");
+
   return policy;
 }
 
