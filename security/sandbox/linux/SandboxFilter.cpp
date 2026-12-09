@@ -21,6 +21,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
+#include <sys/sysinfo.h>
 #ifdef MOZ_ENABLE_VULKAN_VIDEO
 #  include <sys/timerfd.h>
 #endif
@@ -769,6 +770,12 @@ class SandboxPolicyCommon : public SandboxPolicyBase {
     return rv;
   }
 
+  static intptr_t SysInfoTrap(ArgsRef aArgs, void* aux) {
+    auto info = reinterpret_cast<struct sysinfo*>(aArgs.args[0]);
+    memset(info, 0, sizeof(*info));
+    return -EPERM;
+  }
+
  public:
   ResultExpr InvalidSyscall() const override {
     return Trap(BlockedSyscallTrap, nullptr);
@@ -1352,7 +1359,7 @@ class SandboxPolicyCommon : public SandboxPolicyBase {
         // Bug 1543858: glibc's qsort calls sysinfo to check the
         // memory size; it falls back to assuming there's enough RAM.
       case __NR_sysinfo:
-        return Error(EPERM);
+        return Trap(SysInfoTrap, nullptr);
 #endif
 
         // Bug 1651701: an API for restartable atomic sequences and
@@ -2356,6 +2363,9 @@ class GPUSandboxPolicy : public RDDSandboxPolicy {
 #  endif
 
       case __NR_flock:    // mesa cache
+        return Allow();
+
+      case __NR_sysinfo:  // memory size, sometimes (NVK?)
         return Allow();
 
       default:
