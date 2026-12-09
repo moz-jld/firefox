@@ -3,24 +3,27 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "SharedMemoryPlatformDetail_posix.h"
+#include "mozilla/ProfilerThreadSleep.h"
+#include "mozilla/WidgetUtilsGtk.h"
+#include "base/eintr_wrapper.h"
 
-// FIXME more includes go here
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
 
-
-#if !defined(HAVE_MEMFD_CREATE) && defined(XP_LINUX) && \
-    defined(SYS_memfd_create)
+#if defined(CAN_HAVE_MEMFD_CREATE) && !defined( HAVE_MEMFD_CREATE)
 // Older libc versions (e.g., glibc before 2.27) don't have the
 // wrapper, but we can supply our own; see `linux_memfd_defs.h`.
 static int memfd_create(const char* aName, unsigned int aFlags) {
   return syscall(SYS_memfd_create, aName, aFlags);
 }
-#  define HAVE_MEMFD_CREATE 1
 #endif
 
+namespace mozilla::ipc::shared_memory::detail {
 
-namespace mozilla::ipc::sharedmemory {
-
-void PlatformDetail::AppendNamePrefix(std::string* aStr, pid_t aPid) {
+void AppendNamePrefix(std::string* aStr, pid_t aPid) {
 #ifdef ANDROID
   MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
 #else
@@ -40,38 +43,37 @@ void PlatformDetail::AppendNamePrefix(std::string* aStr, pid_t aPid) {
 #endif  // not ANDROID
 }
 
-#ifdef HAVE_MEMFD_CREATE
-unsigned PlatformDetail::sFlags;
+#ifdef CAN_HAVE_MEMFD_CREATE
+static unsigned gMemfdFlags;
 
-auto PlatformDetail::MemfdProbe() -> MemfdFeat {
+auto MemfdProbe() -> MemfdFeat {
   static const MemfdFeat sRv = []{
     MemfdFeat rv{0};
-    UniqueFileHandle fd;
-    sFlags = MFD_CLOEXEC | MFD_ALLOW_SEALING;
+    gMemfdFlags = MFD_CLOEXEC | MFD_ALLOW_SEALING;
 
 #  ifdef MOZ_VALGRIND
     // Valgrind allows memfd_create but doesn't understand F_ADD_SEALS.
     if (RUNNING_ON_VALGRIND) {
-      sFlags &= ~MFD_ALLOW_SEALING;
+      gMemfdFlags &= ~MFD_ALLOW_SEALING;
     }
 #  endif
     // Also allow opting out of seals for testing.
     if (PR_GetEnv("MOZ_SHM_NO_SEALS")) {
-      sFlags &= ~MFD_ALLOW_SEALING;
+      gMemfdFlags &= ~MFD_ALLOW_SEALING;
     }
 
     // If NOEXEC_SEAL exists, try it...
 #  ifdef MFD_NOEXEC_SEAL
-    sFlags |= MFD_NOEXEC_SEAL;
+    gMemfdFlags |= MFD_NOEXEC_SEAL;
 #  endif
 
-    mozilla::UniqueFileHandle fd(memfd_create("mozilla-ipc-test", sFlags));
+    mozilla::UniqueFileHandle fd(memfd_create("mozilla-ipc-test", gMemfdFlags));
 
     // ...and fall back if it fails.
 #  ifdef MFD_NOEXEC_SEAL
     if (!fd && errno == EINVAL) {
-      sFlags &= ~MFD_NOEXEC_SEAL;
-      fd.reset(memfd_create("mozilla-ipc-test", sFlags));
+      gMemfdFlags &= ~MFD_NOEXEC_SEAL;
+      fd.reset(memfd_create("mozilla-ipc-test", gMemfdFlags));
     }
 #  endif
 
@@ -82,10 +84,10 @@ auto PlatformDetail::MemfdProbe() -> MemfdFeat {
     }
 
     rv |= MemfdFeat::Basic;
-    if (sFlags & MFD_ALLOW_SEALING) {
+    if (gMemfdFlags & MFD_ALLOW_SEALING) {
       rv |= MemfdFeat::Seals;
 #  ifdef MFD_NOEXEC_SEAL
-      if (sFlags & MFD_NOEXEC_SEAL) {
+      if (gMemfdFlags & MFD_NOEXEC_SEAL) {
           rv |= MemfdFeat::ExecSeal;
       }
 #  endif
@@ -104,17 +106,19 @@ auto PlatformDetail::MemfdProbe() -> MemfdFeat {
         // unsupported
         break;
       case GeckoProcessType_Default:
-        rofd = DupReadOnly(fd);
+        rofd = MemfdDupRo(fd);
         if (rofd) {
           rv |= MemfdFeat::DupRoParent;
-#if !defined(XP_LINUX) || !defined(MOZ_SANDBOX)
+#if !(defined(XP_LINUX) && defined(MOZ_SANDBOX))
           rv |= MemfdFeat::DupRoChild;
 #endif
         }
         break;
       default:
-#if !defined(XP_LINUX) || !defined(MOZ_SANDBOX)
-        rofd = DupReadOnly(fd);
+#if defined(XP_LINUX) && defined(MOZ_SANDBOX)
+        /* DupRoChild is blocked; DupRoParent is unknown and irrelevant. */;
+#else
+        rofd = MemfdDupRo(fd);
         if (rofd) {
           rv |= MemfdFeat::DupRoParent | MemfdFeat::DupRoChild;
         }
@@ -125,9 +129,9 @@ auto PlatformDetail::MemfdProbe() -> MemfdFeat {
   }();
   return sRv;
 }
-#endif  // HAVE_MEMFD_CREATE
+#endif  // CAN_HAVE_MEMFD_CREATE
 
-UniqueFileHandle PlatformDetail::MemfdDupRo(const UniqueFileHandle& aFd) {
+UniqueFileHandle MemfdDupRo(const UniqueFileHandle& aFd) {
 #ifdef XP_LINUX
   // Linux: open procfd magic link read-only
 #  ifdef MOZ_SANDBOX
@@ -136,9 +140,9 @@ UniqueFileHandle PlatformDetail::MemfdDupRo(const UniqueFileHandle& aFd) {
     return {};
   }
 #  endif
-  std::string path = StringPrintf("/proc/self/fd/%d", aFd.get());
+  std::string path = StringPrintf("/proc/self/fd/%d", int(aFd.get()));
   // procfs opens probably won't EINTR, but checking for it can't hurt
-  return {HANDLE_EINTR(open(path.c_str(), O_RDONLY | O_CLOEXEC))};
+  return UniqueFileHandle(HANDLE_EINTR(open(path.c_str(), O_RDONLY | O_CLOEXEC)));
 
 #elif defined(XP_FREEBSD)
   // FreeBSD: capsicum rights
@@ -155,7 +159,7 @@ UniqueFileHandle PlatformDetail::MemfdDupRo(const UniqueFileHandle& aFd) {
 
 #else
   // unsupported OS
-#  ifndef HAVE_MEMFD_CREATE
+#  ifndef CAN_HAVE_MEMFD_CREATE
   MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
 #  endif
   return {};
@@ -163,9 +167,9 @@ UniqueFileHandle PlatformDetail::MemfdDupRo(const UniqueFileHandle& aFd) {
 #endif
 }
 
-UniqueFileHandle PlatformDetail::CreateMemfd(size_t aSize) {
-#ifdef HAVE_MEMFD_CREATE
-  UniqueFileHandle fd(memfd_create("mozilla-ipc", sFlags));
+UniqueFileHandle CreateMemfd(size_t aSize) {
+#ifdef CAN_HAVE_MEMFD_CREATE
+  UniqueFileHandle fd(memfd_create("mozilla-ipc", gMemfdFlags));
   if (!fd) {
     MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
                 "failed to create memfd: {}", strerror(errno));
@@ -174,7 +178,7 @@ UniqueFileHandle PlatformDetail::CreateMemfd(size_t aSize) {
   if (HANDLE_EINTR(ftruncate(fd.get(), ReleaseAssertedCast<off_t>(aSize))) != 0) {
       MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
                   "ftruncate failed to set shm size: {}",
-                  strerror(ftruncate_errno));
+                  strerror(errno));
       return {};
   }
 
@@ -188,13 +192,13 @@ UniqueFileHandle PlatformDetail::CreateMemfd(size_t aSize) {
 
   return fd;
 
-#else // not HAVE_MEMFD_CREATE
-  MOZ_ASSERT_UNREADHABLE("unsupported on this OS");
+#else // not CAN_HAVE_MEMFD_CREATE
+  MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
   return {};
 #endif
 }
 
-bool PlatformDetail::MemfdSealFutureWrite(const UniqueFileHandle& aMemFd) {
+bool MemfdSealFutureWrite(const UniqueFileHandle& aMemFd) {
 #ifdef F_SEAL_FUTURE_WRITE
   if (MemfdProbe() & MemfdFeat::FutureWrite) {
     if (fcntl(aMemFd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE | F_SEAL_SEAL) == 0) {
@@ -204,12 +208,12 @@ bool PlatformDetail::MemfdSealFutureWrite(const UniqueFileHandle& aMemFd) {
                 "failed to seal memfd: {}", strerror(errno));
   }
 #else // no support
-  MOZ_ASSERT_UNREADHABLE("unsupported on this OS");
+  MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
 #endif
   return false;
 }
 
-Tuple<UniqueFileHandle, UniqueFileHandle> PlatformDetail::CreateMemfd(size_t aSize, bool aFreezable) {
+std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aFreezable) {
   UniqueFileHandle fd, rofd;
   std::string name;
   do {
@@ -264,6 +268,9 @@ Tuple<UniqueFileHandle, UniqueFileHandle> PlatformDetail::CreateMemfd(size_t aSi
   auto size = ReleaseAssertedCast<off_t>(aSize);
   int fallocateError = fallocate(fd.get(), 0, size);
   switch (fallocateError) {
+    case 0:
+      return {std::move(fd), std::move(rofd)};
+
       // Some filesystems have trouble with posix_fallocate. For now, we must
       // fallback to ftruncate and accept the allocation failures like we do
       // without posix_fallocate.
@@ -272,9 +279,7 @@ Tuple<UniqueFileHandle, UniqueFileHandle> PlatformDetail::CreateMemfd(size_t aSi
     case EOPNOTSUPP:
     case EINVAL:
     case ENODEV:
-      if (HANDLE_EINTR(ftruncate(fd.get(), size) == 0)) {
-        // Yes, this is valid and it means what it looks like it means.
-        case 0:
+      if (HANDLE_EINTR(ftruncate(fd.get(), size)) == 0) {
           return {std::move(fd), std::move(rofd)};
       }
       MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
