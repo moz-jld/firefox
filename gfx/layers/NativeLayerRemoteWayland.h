@@ -19,6 +19,7 @@ class WaylandBuffer;
 
 namespace layers {
 
+class NativeLayerRemoteChild;
 class SurfacePoolHandleWayland;
 
 // NativeLayerRemoteWayland is a Wayland-specific NativeLayer offered up by
@@ -82,9 +83,12 @@ class NativeLayerRemoteWayland final : public NativeLayer {
   void FlushDirtyLayerInfoToCommandQueue();
 
  protected:
+  void ExportFrontBufferSurface(Maybe<SurfaceTransferWaylandBuffer>& aDesc);
+
   Maybe<NativeLayerWaylandSurfaceHandler> mSurfaceHandler;
   const RefPtr<widget::DRMFormat> mDRMFormat;
   RefPtr<NativeLayerCommandQueue> mCommandQueue;
+  RefPtr<NativeLayerRemoteChild> mRemoteChild;
   const Maybe<gfx::DeviceColor> mColor;
   const bool mIsOpaque = false;
 

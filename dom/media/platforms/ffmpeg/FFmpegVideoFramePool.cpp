@@ -168,7 +168,7 @@ void VideoFramePool<LIBAV_VER>::UpdateRendererUsageLocked() {
   }
 
   AutoTArray<bool, 32> refSet;
-  DMABufSurface::GetGlobalRefsSet(refCountFds, refSet);
+  BufferSurface::GetGlobalRefsSet(refCountFds, refSet);
 
   for (size_t i = 0; i < mDMABufSurfaces.Length(); i++) {
     mDMABufSurfaces[i]->mUsedByRenderer = refSet[i];

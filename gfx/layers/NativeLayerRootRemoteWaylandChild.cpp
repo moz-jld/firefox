@@ -20,8 +20,9 @@ already_AddRefed<NativeLayer> NativeLayerRootRemoteWaylandChild::CreateLayer(
       mDRMFormat);
   mCommandQueue->AppendCommand(mozilla::layers::CommandCreateLayer(
       reinterpret_cast<uint64_t>(layer.get()), aSize, aIsOpaque));
-  // Share our command queue.
+  // Share our command queue and remote actor.
   layer->mCommandQueue = mCommandQueue;
+  layer->mRemoteChild = mRemoteChild;
   return layer.forget();
 }
 
@@ -32,8 +33,9 @@ NativeLayerRootRemoteWaylandChild::CreateLayerForExternalTexture(
   mCommandQueue->AppendCommand(
       mozilla::layers::CommandCreateLayerForExternalTexture(
           reinterpret_cast<uint64_t>(layer.get()), aIsOpaque));
-  // Share our command queue.
+  // Share our command queue and remote actor.
   layer->mCommandQueue = mCommandQueue;
+  layer->mRemoteChild = mRemoteChild;
   return layer.forget();
 }
 
@@ -43,8 +45,9 @@ NativeLayerRootRemoteWaylandChild::CreateLayerForColor(
   RefPtr layer = MakeRefPtr<NativeLayerRemoteWayland>(aColor);
   mCommandQueue->AppendCommand(mozilla::layers::CommandCreateLayerForColor(
       reinterpret_cast<uint64_t>(layer.get()), aColor));
-  // Share our command queue.
+  // Share our command queue and remote actor.
   layer->mCommandQueue = mCommandQueue;
+  layer->mRemoteChild = mRemoteChild;
   return layer.forget();
 }
 
