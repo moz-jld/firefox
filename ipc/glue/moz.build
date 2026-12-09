@@ -116,7 +116,10 @@ elif CONFIG["OS_ARCH"] == "WINNT":
 elif CONFIG["OS_TARGET"] == "Android":
     UNIFIED_SOURCES += ["SharedMemoryPlatform_android.cpp"]
 else:
-    UNIFIED_SOURCES += ["SharedMemoryPlatform_posix.cpp"]
+    UNIFIED_SOURCES += [
+        "SharedMemoryPlatform_posix.cpp",
+        "SharedMemoryPlatformDetail_posix.cpp",
+    ]
 
 
 if CONFIG["OS_ARCH"] == "Linux":
@@ -337,4 +340,5 @@ SOURCE_HEADERS += [
     "BackgroundChildImpl.h",
     "BackgroundParentImpl.h",
     "SharedMemoryPlatform.h",
+    "SharedMemoryPlatformDetail_posix.h",
 ]
