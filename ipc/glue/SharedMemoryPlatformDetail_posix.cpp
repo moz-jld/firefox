@@ -71,6 +71,10 @@ auto MemfdProbe() -> MemfdFeat {
     MemfdFeat rv{0};
     gMemfdFlags = MFD_CLOEXEC | MFD_ALLOW_SEALING;
 
+    if (PR_GetEnv("MOZ_SHM_NO_MEMFD")) {
+      return rv;
+    }
+
 #  ifdef MOZ_VALGRIND
     // Valgrind allows memfd_create but doesn't understand F_ADD_SEALS.
     if (RUNNING_ON_VALGRIND) {
@@ -84,7 +88,9 @@ auto MemfdProbe() -> MemfdFeat {
 
     // If NOEXEC_SEAL exists, try it...
 #  ifdef MFD_NOEXEC_SEAL
-    gMemfdFlags |= MFD_NOEXEC_SEAL;
+    if (gMemfdFlags & MFD_ALLOW_SEALING) {
+      gMemfdFlags |= MFD_NOEXEC_SEAL;
+    }
 #  endif
 
     mozilla::UniqueFileHandle fd(memfd_create("mozilla-ipc-test", gMemfdFlags));
@@ -114,7 +120,8 @@ auto MemfdProbe() -> MemfdFeat {
     }
 
 #  ifdef F_SEAL_FUTURE_WRITE
-    if (fcntl(fd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE) == 0) {
+    if (!PR_GetEnv("MOZ_SHM_OLD_MEMFD") &&
+        fcntl(fd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE) == 0) {
       rv |= MemfdFeat::FutureWrite;
     }
 #  endif

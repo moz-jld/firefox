@@ -55,6 +55,7 @@ inline constexpr MemfdFeat MemfdProbe() { return MemfdFeat(0); }
 #endif
 
 inline bool HaveMemfd() { return !!(MemfdProbe() & MemfdFeat::Basic); }
+inline bool HaveMemfdSeals() { return !!(MemfdProbe() & MemfdFeat::Seals); }
 inline bool HaveMemfdFreezeHere() {
   return !!(MemfdProbe() & MemfdFeat::CanFreezeHere);
 }

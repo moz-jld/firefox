@@ -172,7 +172,7 @@ bool Platform::IsSafeToMap(const PlatformHandle& aHandle, uint64_t aSize) {
   //
   // FIXME explain the complications
 #ifdef F_GET_SEALS
-  if (detail::HaveMemfd()) {
+  if (detail::HaveMemfdSeals()) {
     static constexpr int kReqSeals = F_SEAL_SHRINK;
     int seals = fcntl(aHandle.get(), F_GET_SEALS);
     if (seals == -1) {
