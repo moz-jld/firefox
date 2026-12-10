@@ -59,14 +59,14 @@ void AppendNamePrefix(std::string* aStr, pid_t aPid) {
   // Hopefully the "implementation defined" name length limit is long
   // enough for this.
   StringAppendF(aStr, "org.mozilla.ipc.%d.", static_cast<int>(aPid));
-#endif  // not ANDROID
+#endif    // not ANDROID
 }
 
 #ifdef CAN_HAVE_MEMFD_CREATE
 static unsigned gMemfdFlags;
 
 auto MemfdProbe() -> MemfdFeat {
-  static const MemfdFeat sRv = []{
+  static const MemfdFeat sRv = [] {
     MemfdFeat rv{0};
     gMemfdFlags = MFD_CLOEXEC | MFD_ALLOW_SEALING;
 
@@ -107,16 +107,16 @@ auto MemfdProbe() -> MemfdFeat {
       rv |= MemfdFeat::Seals;
 #  ifdef MFD_NOEXEC_SEAL
       if (gMemfdFlags & MFD_NOEXEC_SEAL) {
-          rv |= MemfdFeat::ExecSeal;
+        rv |= MemfdFeat::ExecSeal;
       }
 #  endif
     }
 
-#ifdef F_SEAL_FUTURE_WRITE
+#  ifdef F_SEAL_FUTURE_WRITE
     if (fcntl(fd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE) == 0) {
       rv |= MemfdFeat::FutureWrite;
     }
-#endif
+#  endif
 
     auto procType = XRE_GetProcessType();
     UniqueFileHandle rofd;
@@ -128,20 +128,20 @@ auto MemfdProbe() -> MemfdFeat {
         rofd = MemfdDupRo(fd);
         if (rofd) {
           rv |= MemfdFeat::DupRoParent;
-#if !(defined(XP_LINUX) && defined(MOZ_SANDBOX))
+#  if !(defined(XP_LINUX) && defined(MOZ_SANDBOX))
           rv |= MemfdFeat::DupRoChild;
-#endif
+#  endif
         }
         break;
       default:
-#if defined(XP_LINUX) && defined(MOZ_SANDBOX)
-        /* DupRoChild is blocked; DupRoParent is unknown and irrelevant. */;
-#else
+#  if defined(XP_LINUX) && defined(MOZ_SANDBOX)
+          /* DupRoChild is blocked; DupRoParent is unknown and irrelevant. */;
+#  else
         rofd = MemfdDupRo(fd);
         if (rofd) {
           rv |= MemfdFeat::DupRoParent | MemfdFeat::DupRoChild;
         }
-#endif
+#  endif
     }
 
     return rv;
@@ -161,7 +161,8 @@ UniqueFileHandle MemfdDupRo(const UniqueFileHandle& aFd) {
 #  endif
   std::string path = StringPrintf("/proc/self/fd/%d", int(aFd.get()));
   // procfs opens probably won't EINTR, but checking for it can't hurt
-  return UniqueFileHandle(HANDLE_EINTR(open(path.c_str(), O_RDONLY | O_CLOEXEC)));
+  return UniqueFileHandle(
+      HANDLE_EINTR(open(path.c_str(), O_RDONLY | O_CLOEXEC)));
 
 #elif defined(XP_FREEBSD)
   // FreeBSD: capsicum rights
@@ -194,11 +195,11 @@ UniqueFileHandle CreateMemfd(size_t aSize) {
                 "failed to create memfd: {}", strerror(errno));
   }
 
-  if (HANDLE_EINTR(ftruncate(fd.get(), ReleaseAssertedCast<off_t>(aSize))) != 0) {
-      MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
-                  "ftruncate failed to set shm size: {}",
-                  strerror(errno));
-      return {};
+  if (HANDLE_EINTR(ftruncate(fd.get(), ReleaseAssertedCast<off_t>(aSize))) !=
+      0) {
+    MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
+                "ftruncate failed to set shm size: {}", strerror(errno));
+    return {};
   }
 
   if ((MemfdProbe() & MemfdFeat::Seals) &&
@@ -211,7 +212,7 @@ UniqueFileHandle CreateMemfd(size_t aSize) {
 
   return fd;
 
-#else // not CAN_HAVE_MEMFD_CREATE
+#else  // not CAN_HAVE_MEMFD_CREATE
   MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
   return {};
 #endif
@@ -220,19 +221,21 @@ UniqueFileHandle CreateMemfd(size_t aSize) {
 bool MemfdSealFutureWrite(const UniqueFileHandle& aMemFd) {
 #ifdef F_SEAL_FUTURE_WRITE
   if (MemfdProbe() & MemfdFeat::FutureWrite) {
-    if (fcntl(aMemFd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE | F_SEAL_SEAL) == 0) {
+    if (fcntl(aMemFd.get(), F_ADD_SEALS, F_SEAL_FUTURE_WRITE | F_SEAL_SEAL) ==
+        0) {
       return true;
     }
-    MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
-                "failed to seal memfd: {}", strerror(errno));
+    MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning, "failed to seal memfd: {}",
+                strerror(errno));
   }
-#else // no support
+#else  // no support
   MOZ_ASSERT_UNREACHABLE("unsupported on this OS");
 #endif
   return false;
 }
 
-std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aFreezable) {
+std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize,
+                                                           bool aFreezable) {
   UniqueFileHandle fd, rofd;
   std::string name;
   do {
@@ -240,8 +243,8 @@ std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aF
     MOZ_RELEASE_ASSERT(AppendPosixShmPrefix(&name, getpid()));
     StringAppendF(&name, "%zu", sNameCounter++);
     // O_EXCL means the names being predictable shouldn't be a problem.
-    fd.reset(HANDLE_EINTR(
-        shm_open(name.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600)));
+    fd.reset(
+        HANDLE_EINTR(shm_open(name.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600)));
   } while (!fd && errno == EEXIST);
 
   if (!fd) {
@@ -263,8 +266,8 @@ std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aF
   if (shm_unlink(name.c_str()) != 0) {
     // This shouldn't happen, but if it does: assume the file is
     // in fact leaked, and bail out now while it's still 0-length.
-    MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
-                "failed to unlink shm: {}", strerror(errno));
+    MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning, "failed to unlink shm: {}",
+                strerror(errno));
     return {};
   }
 
@@ -299,7 +302,7 @@ std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aF
     case EINVAL:
     case ENODEV:
       if (HANDLE_EINTR(ftruncate(fd.get(), size)) == 0) {
-          return {std::move(fd), std::move(rofd)};
+        return {std::move(fd), std::move(rofd)};
       }
       MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
                   "failed to set shm size: {}", strerror(errno));
@@ -309,4 +312,4 @@ std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize, bool aF
   return {};
 }
 
-}  // namespace mozilla::ipc::shared_memory
+}  // namespace mozilla::ipc::shared_memory::detail
