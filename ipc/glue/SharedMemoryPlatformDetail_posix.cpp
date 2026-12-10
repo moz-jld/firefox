@@ -3,17 +3,36 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 #include "SharedMemoryPlatformDetail_posix.h"
-#include "mozilla/ProfilerThreadSleep.h"
-#include "mozilla/WidgetUtilsGtk.h"
-#include "base/eintr_wrapper.h"
 
 #include <fcntl.h>
-#include <unistd.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <unistd.h>
 
-#if defined(CAN_HAVE_MEMFD_CREATE) && !defined( HAVE_MEMFD_CREATE)
+#include "base/eintr_wrapper.h"
+#include "base/string_util.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/ProfilerThreadSleep.h"
+#include "nsXULAppAPI.h"  // for XRE_IsParentProcess etc.
+#include "prenv.h"
+
+#ifdef XP_LINUX
+#  include "base/linux_memfd_defs.h"
+#endif
+#ifdef MOZ_WIDGET_GTK
+#  include "mozilla/WidgetUtilsGtk.h"
+#endif
+
+#ifdef __FreeBSD__
+#  include <sys/capsicum.h>
+#endif
+
+#ifdef MOZ_VALGRIND
+#  include <valgrind/valgrind.h>
+#endif
+
+#if defined(CAN_HAVE_MEMFD_CREATE) && !defined(HAVE_MEMFD_CREATE)
 // Older libc versions (e.g., glibc before 2.27) don't have the
 // wrapper, but we can supply our own; see `linux_memfd_defs.h`.
 static int memfd_create(const char* aName, unsigned int aFlags) {
