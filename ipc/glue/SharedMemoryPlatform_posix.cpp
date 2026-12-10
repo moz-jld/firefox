@@ -17,6 +17,7 @@
 #ifdef XP_LINUX
 #  include "base/linux_memfd_defs.h"
 #endif
+// does this get F_..._SEALS on not-Linux?
 
 #include "mozilla/CheckedInt.h"
 #include "mozilla/Maybe.h"
@@ -175,8 +176,9 @@ bool Platform::IsSafeToMap(const PlatformHandle& aHandle, uint64_t aSize) {
   if (detail::HaveMemfdSeals()) {
     static constexpr int kReqSeals = F_SEAL_SHRINK;
     int seals = fcntl(aHandle.get(), F_GET_SEALS);
-    if (seals == -1) {
-      MOZ_ASSERT(errno == EINVAL);
+    MOZ_ASSERT_IF(seals == -1, errno == EINVAL);
+    // Aaaaa
+    if (seals == -1 || seals == F_SEAL_SEAL) {
       if (detail::HaveMemfdFreezeInChild()) {
         MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning, "unexpected non-memfd as shm");
         return false;

@@ -1124,6 +1124,8 @@ SandboxBrokerPolicyFactory::GetGPUPolicy(int aPid) {
   // FIXME: RDD should be factored out into "common GPU stuff" vs. media specific
   auto policy = GetRDDPolicy(aPid);
 
+  AddSharedMemoryPaths(policy.get(), aPid, /* freezing: */ true);
+
   nsCString cachePath;
   if (gfx::GPUProcessHost::GetCacheDir(cachePath)) {
     MOZ_ASSERT(!cachePath.IsEmpty());
