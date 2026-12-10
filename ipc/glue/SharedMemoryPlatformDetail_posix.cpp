@@ -17,9 +17,6 @@
 #include "nsXULAppAPI.h"  // for XRE_IsParentProcess etc.
 #include "prenv.h"
 
-#ifdef XP_LINUX
-#  include "base/linux_memfd_defs.h"
-#endif
 #ifdef MOZ_WIDGET_GTK
 #  include "mozilla/WidgetUtilsGtk.h"
 #endif
@@ -31,6 +28,10 @@
 #ifdef MOZ_VALGRIND
 #  include <valgrind/valgrind.h>
 #endif
+
+// FIXME: resurrect the explanatory comments from the old shared_memory code
+// (The header will also need some comments, but the details can go in here
+// maybe?)
 
 #if defined(CAN_HAVE_MEMFD_CREATE) && !defined(HAVE_MEMFD_CREATE)
 // Older libc versions (e.g., glibc before 2.27) don't have the
@@ -127,19 +128,20 @@ auto MemfdProbe() -> MemfdFeat {
       case GeckoProcessType_Default:
         rofd = MemfdDupRo(fd);
         if (rofd) {
-          rv |= MemfdFeat::DupRoParent;
-#  if !(defined(XP_LINUX) && defined(MOZ_SANDBOX))
-          rv |= MemfdFeat::DupRoChild;
+#  if defined(XP_LINUX) && defined(MOZ_SANDBOX)
+          rv |= MemfdFeat::DupRoHere;
+#  else
+          rv |= MemfdFeat::DupRoHere | MemfdFeat::DupRoInChild;
 #  endif
         }
         break;
       default:
 #  if defined(XP_LINUX) && defined(MOZ_SANDBOX)
-          /* DupRoChild is blocked; DupRoParent is unknown and irrelevant. */;
+        /* nothing */;
 #  else
         rofd = MemfdDupRo(fd);
         if (rofd) {
-          rv |= MemfdFeat::DupRoParent | MemfdFeat::DupRoChild;
+          rv |= MemfdFeat::DupRoHere | MemfdFeat::DupRoInChild;
         }
 #  endif
     }
@@ -151,6 +153,10 @@ auto MemfdProbe() -> MemfdFeat {
 #endif  // CAN_HAVE_MEMFD_CREATE
 
 UniqueFileHandle MemfdDupRo(const UniqueFileHandle& aFd) {
+  if (!aFd) {
+    return {};
+  }
+
 #ifdef XP_LINUX
   // Linux: open procfd magic link read-only
 #  ifdef MOZ_SANDBOX
@@ -240,7 +246,7 @@ std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize,
   std::string name;
   do {
     static mozilla::Atomic<size_t> sNameCounter;
-    MOZ_RELEASE_ASSERT(AppendPosixShmPrefix(&name, getpid()));
+    AppendPosixShmPrefix(&name, getpid());
     StringAppendF(&name, "%zu", sNameCounter++);
     // O_EXCL means the names being predictable shouldn't be a problem.
     fd.reset(

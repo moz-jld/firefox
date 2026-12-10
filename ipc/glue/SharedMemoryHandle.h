@@ -285,10 +285,12 @@ FreezableHandle CreateFreezable(uint64_t aSize);
 // the leading '/') that would be used by a process with the given
 // pid to the given string and return true.  If not, return false.
 // (This is public so that the Linux sandboxing code can use it.)
-bool AppendPosixShmPrefix(std::string* str, pid_t pid);
+void AppendPosixShmPrefix(std::string* str, pid_t pid);
 
-// Returns whether POSIX shm is in use.
-bool UsingPosixShm();
+// Returns whether a sandboxed child process would need to use POSIX shm instead
+// of the newer memfd facility (which may not be available, or may not support
+// freezing within a sandbox).
+bool ChildUsesLegacyShm(bool aFreeze = false);
 #endif
 
 }  // namespace shared_memory

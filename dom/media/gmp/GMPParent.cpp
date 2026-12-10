@@ -328,7 +328,7 @@ class NotifyGMPProcessLoadedTask : public Runnable {
 
 #if defined(XP_LINUX) && defined(MOZ_SANDBOX)
     if (SandboxInfo::Get().Test(SandboxInfo::kEnabledForMedia) &&
-        ipc::shared_memory::UsingPosixShm()) {
+        ipc::shared_memory::ChildUsesLegacyShm()) {
       canProfile = false;
     }
 #endif
