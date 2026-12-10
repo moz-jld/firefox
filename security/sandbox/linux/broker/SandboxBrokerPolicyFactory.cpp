@@ -324,9 +324,10 @@ static void AddLdLibraryEnvPaths(SandboxBroker::Policy* aPolicy) {
   }
 }
 
-static void AddSharedMemoryPaths(SandboxBroker::Policy* aPolicy, pid_t aPid) {
-  std::string shmPath("/dev/shm");
-  if (ipc::shared_memory::AppendPosixShmPrefix(&shmPath, aPid)) {
+static void AddSharedMemoryPaths(SandboxBroker::Policy* aPolicy, pid_t aPid, bool aWillFreeze = false) {
+  if (ipc::shared_memory::ChildUsesLegacyShm(aWillFreeze)) {
+    std::string shmPath("/dev/shm");
+    ipc::shared_memory::AppendPosixShmPrefix(&shmPath, aPid);
     aPolicy->AddPrefix(rdwrcr, shmPath.c_str());
   }
 }

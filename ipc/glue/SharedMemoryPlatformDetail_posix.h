@@ -40,10 +40,10 @@ enum class MemfdFeat {
   Seals = 1 << 1,
   ExecSeal = 1 << 2,
   FutureWrite = 1 << 3,
-  DupRoParent = 1 << 4,
-  DupRoChild = 1 << 5,
-  CanFreezeParent = FutureWrite | DupRoParent,
-  CanFreezeChild = FutureWrite | DupRoChild,
+  DupRoHere = 1 << 4,
+  DupRoInChild = 1 << 5,
+  CanFreezeHere = FutureWrite | DupRoHere,
+  CanFreezeInChild = FutureWrite | DupRoInChild,
 };
 
 MOZ_MAKE_ENUM_CLASS_BITWISE_OPERATORS(MemfdFeat)
@@ -54,19 +54,17 @@ MemfdFeat MemfdProbe();
 inline constexpr MemfdFeat MemfdProbe() { return MemfdFeat(0); }
 #endif
 
-// Convenience methods
-// (Uh, wasn't CastableTypedEnumResult supposed to not need bool casts?  Sigh.)
 inline bool HaveMemfd() { return !!(MemfdProbe() & MemfdFeat::Basic); }
-inline bool HaveMemfdFreezeParent() {
-  return !!(MemfdProbe() & MemfdFeat::CanFreezeParent);
+inline bool HaveMemfdFreezeHere() {
+  return !!(MemfdProbe() & MemfdFeat::CanFreezeHere);
 }
-inline bool HaveMemfdFreezeChild() {
-  return !!(MemfdProbe() & MemfdFeat::CanFreezeChild);
+inline bool HaveMemfdFreezeInChild() {
+  return !!(MemfdProbe() & MemfdFeat::CanFreezeInChild);
 }
 
 std::tuple<UniqueFileHandle, UniqueFileHandle> CreateNamed(size_t aSize,
                                                            bool aFreezable);
-UniqueFileHandle CreateMemfd(size_t aSize, bool aFreezable);
+UniqueFileHandle CreateMemfd(size_t aSize);
 UniqueFileHandle MemfdDupRo(const UniqueFileHandle& aMemfd);
 bool MemfdSealFutureWrite(const UniqueFileHandle& aMemfd);
 
