@@ -20,6 +20,7 @@
 // does this get F_..._SEALS on not-Linux?
 
 #include "mozilla/CheckedInt.h"
+#include "mozilla/DebugOnly.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/UniquePtrExtensions.h"
 

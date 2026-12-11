@@ -280,7 +280,7 @@ MutableHandle Create(uint64_t aSize);
  */
 FreezableHandle CreateFreezable(uint64_t aSize);
 
-#if defined(XP_LINUX)
+#if defined(XP_LINUX) && !defined(ANDROID)
 // If named POSIX shm is being used, append the prefix (including
 // the leading '/') that would be used by a process with the given
 // pid to the given string and return true.  If not, return false.
