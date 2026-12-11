@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -1010,6 +1011,18 @@ void SandboxBroker::ThreadMain(void) {
               ios[1].iov_base = &respBuf;
               ios[1].iov_len = ReleaseAssertedCast<size_t>(respSize);
               MOZ_RELEASE_ASSERT(ios[1].iov_len <= sizeof(respBuf));
+            } else {
+              resp.mError = -errno;
+            }
+          } else {
+            AuditDenial(req.mOp, req.mFlags, req.mId, perms, pathBuf);
+          }
+          break;
+
+        case SANDBOX_FILE_TOUCH:
+          if (permissive || AllowOperation(W_OK, perms)) {
+            if (utimes(pathBuf, nullptr) == 0) {
+              resp.mError = 0;
             } else {
               resp.mError = -errno;
             }

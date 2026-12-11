@@ -231,6 +231,11 @@ int SandboxBrokerClient::Readlink(const char* aPath, void* aBuff,
   return DoCall(&req, aPath, nullptr, aBuff, false);
 }
 
+int SandboxBrokerClient::Touch(const char* aPath) {
+  Request req = MakeRequest(SANDBOX_FILE_TOUCH, 0, 0);
+  return DoCall(&req, aPath, nullptr, nullptr, false);
+}
+
 int SandboxBrokerClient::Connect(const sockaddr_un* aAddr, size_t aLen,
                                  int aType) {
   static constexpr size_t maxLen = sizeof(aAddr->sun_path);

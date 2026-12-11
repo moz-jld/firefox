@@ -777,6 +777,61 @@ class SandboxPolicyCommon : public SandboxPolicyBase {
     return -EPERM;
   }
 
+  static intptr_t TouchTrap(ArgsRef aArgs, void* aux) {
+    auto broker = static_cast<SandboxBrokerClient*>(aux);
+    int dirfd = AT_FDCWD;
+    const char* path = nullptr;
+    const void* times = nullptr;
+    int flags = 0;
+
+    // Unpack arguments for the various variations
+    switch (aArgs.nr) {
+#ifdef __NR_utimes
+#  ifdef __NR_utime
+      case __NR_utime:
+#  endif
+      case __NR_utimes:
+        path = reinterpret_cast<const char*>(aArgs.args[0]);
+        times = reinterpret_cast<const void*>(aArgs.args[1]);
+        break;
+#endif
+
+#ifdef __NR_futimesat
+      case __NR_futimesat:
+        dirfd = static_cast<int>(aArgs.args[0]);
+        path = reinterpret_cast<const char*>(aArgs.args[1]);
+        times = reinterpret_cast<const void*>(aArgs.args[2]);
+        break;
+#endif
+
+#ifdef __NR_utimensat_time64
+      case __NR_utimensat_time64:
+#endif
+      case __NR_utimensat:
+        dirfd = static_cast<int>(aArgs.args[0]);
+        path = reinterpret_cast<const char*>(aArgs.args[1]);
+        times = reinterpret_cast<const void*>(aArgs.args[2]);
+        flags = static_cast<int>(aArgs.args[3]);
+        break;
+
+      default:
+        MOZ_ASSERT_UNREACHABLE("unexpected utime-family syscall");
+        return -ENOSYS;
+    }
+
+    // Handle only the `utime(path, NULL)`-equivalent case.
+    if (dirfd != AT_FDCWD || times != nullptr) {
+      return -EPERM;
+    }
+    if (flags != 0) {
+      return -EINVAL;
+    }
+    if (!path) {
+      return -EFAULT;
+    }
+    return broker->Touch(path);
+  }
+
  public:
   ResultExpr InvalidSyscall() const override {
     return Trap(BlockedSyscallTrap, nullptr);
@@ -1008,6 +1063,22 @@ class SandboxPolicyCommon : public SandboxPolicyBase {
           return Trap(UnlinkAtTrap, mBroker);
         case __NR_readlinkat:
           return Trap(ReadlinkAtTrap, mBroker);
+
+          // Sigh.
+#ifdef __NR_utime
+        case __NR_utime:
+#endif
+#ifdef __NR_utimes
+        case __NR_utimes:
+#endif
+#ifdef __NR_futimesat
+        case __NR_futimesat:
+#endif
+#ifdef __NR_utimensat_time64
+        case __NR_utimensat_time64:
+#endif
+        case __NR_utimensat:
+          return Trap(TouchTrap, mBroker);
       }
     } else {
       // In the absence of a broker we still need to handle the

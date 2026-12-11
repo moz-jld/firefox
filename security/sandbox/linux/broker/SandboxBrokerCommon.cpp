@@ -48,7 +48,8 @@ unsigned SandboxBrokerCommon::OperationToInt(Operation aOp) {
 const char* SandboxBrokerCommon::OperationDescription(Operation aOp) {
   static constexpr const char* kNames[] = {
       "open",   "access", "stat",   "chmod",    "link",    "mkdir",
-      "rename", "rmdir",  "unlink", "readlink", "connect", "connect-abstract",
+      "rename", "rmdir",  "unlink", "readlink", "touch",   "connect",
+      "connect-abstract",
   };
 
   static_assert(
