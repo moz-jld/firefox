@@ -114,6 +114,7 @@ static_assert(F_LINUX_SPECIFIC_BASE == 1024);
 #  define F_SEAL_SHRINK 0x0002
 #  define F_SEAL_GROW 0x0004
 #  define F_SEAL_WRITE 0x0008
+#  define F_SEAL_FUTURE_WRITE 0x0010
 #else
 static_assert(F_ADD_SEALS == (F_LINUX_SPECIFIC_BASE + 9));
 static_assert(F_GET_SEALS == (F_LINUX_SPECIFIC_BASE + 10));
@@ -1099,11 +1100,13 @@ class SandboxPolicyCommon : public SandboxPolicyBase {
         static constexpr int kAllowedFlags =
             kIgnoredFlags | O_APPEND | O_NONBLOCK;
 
-        // Limiting file seals may be an excess of caution; more can be added if
-        // needed. (E.g., F_SEAL_WRITE would be useful so that child-to-parent
-        // IPC can prevent races, but we don't have a cross-platform solution
-        // for that use case.)
-        static constexpr int kAllowedSeals = F_SEAL_SHRINK | F_SEAL_GROW;
+        // Allow all the basic seals.  An attacker could maybe cause an
+        // unexpected error case to be taken, but that doesn't seem worth the
+        // risk of breakage.  Exception: F_SEAL_EXEC, because the code in
+        // memfd_add_seals that handles setting it on an executable memfd looks
+        // potentially broken, and I don't see a good reason to do that.
+        static constexpr int kAllowedSeals = F_SEAL_SEAL | F_SEAL_SHRINK
+            | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_FUTURE_WRITE;
 
         return Switch(cmd)
             // Close-on-exec is meaningless when execve isn't allowed, but
